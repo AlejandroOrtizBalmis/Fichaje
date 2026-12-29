@@ -30,6 +30,11 @@ label input,label select{display:block;width:100%;margin-top:2px;color:var(--tx)
 table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:6px 4px;border-bottom:1px solid var(--ln);text-align:right}td:first-child,th:first-child{text-align:left}
 .entry{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--ln);padding:6px 0}.entry button{flex:none;padding:5px 10px;font-size:13px}
 #msg{position:fixed;left:12px;right:12px;bottom:12px;max-width:616px;margin:auto;background:var(--tx);color:var(--bg);padding:12px;border-radius:10px;z-index:3}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;height:46px;text-align:left}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=number],select{height:46px}
+.row>*{min-width:0}
+#mRango{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:8px}#mRango label:last-child{grid-column:1/-1}
 </style>
 </head>
 <body>
