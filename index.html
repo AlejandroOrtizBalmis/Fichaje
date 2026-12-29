@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fichaje de horas</title>
+<meta name="claude:search" content="Registro de horas de trabajo con calendario de festivos de la provincia de Alicante. Permite fichar entrada y salida, separa horas normales y festivas, muestra estadísticas mensuales y exporta a PDF. Control horario, time tracker.">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#17202a;--mu:#66707c;--ln:#dde1e6;--ac:#1d5fd0;--red:#c62828;--redbg:#fdeaea}
+@media (prefers-color-scheme:dark){:root{--bg:#12151a;--card:#1b2028;--tx:#e8ebef;--mu:#9aa4b1;--ln:#2e3540;--ac:#6ea2ff;--red:#ff7b7b;--redbg:#3a2024}}
+:root[data-theme=dark]{--bg:#12151a;--card:#1b2028;--tx:#e8ebef;--mu:#9aa4b1;--ln:#2e3540;--ac:#6ea2ff;--red:#ff7b7b;--redbg:#3a2024}
+:root[data-theme=light]{--bg:#f4f5f7;--card:#fff;--tx:#17202a;--mu:#66707c;--ln:#dde1e6;--ac:#1d5fd0;--red:#c62828;--redbg:#fdeaea}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:12px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--ln);background:var(--card);border-radius:8px;padding:9px;min-width:0}
+button{cursor:pointer}button.on,button.pri{background:var(--ac);border-color:var(--ac);color:var(--bg)}
+nav button{font-size:14px;padding:9px 2px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:14px;margin:10px 0}
+h2{font-size:17px;margin:0 0 8px}label{display:block;font-size:13px;color:var(--mu);margin:8px 0 2px}
+label input,label select{display:block;width:100%;margin-top:2px;color:var(--tx);font-size:16px}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.row>*{flex:1}
+.big{width:100%;font-size:20px;padding:16px;margin-top:8px}
+.red{color:var(--red)}.mu{color:var(--mu);font-size:13px}
+.tag{display:inline-block;padding:3px 9px;border-radius:99px;border:1px solid var(--ln);font-size:13px}.tag.red{background:var(--redbg)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.cal button{padding:4px 0;min-height:48px;line-height:1.2}.cal button.f{color:var(--red);background:var(--redbg);font-weight:700}
+.cal button.sel{outline:2px solid var(--ac)}.cal button.hoy{border:2px solid var(--tx)}.cal small{display:block;font-size:10px;color:var(--mu);font-weight:400}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:6px 4px;border-bottom:1px solid var(--ln);text-align:right}td:first-child,th:first-child{text-align:left}
+.entry{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--ln);padding:6px 0}.entry button{flex:none;padding:5px 10px;font-size:13px}
+#msg{position:fixed;left:12px;right:12px;bottom:12px;max-width:616px;margin:auto;background:var(--tx);color:var(--bg);padding:12px;border-radius:10px;z-index:3}
+</style>
+</head>
+<body>
+<main>
+<nav id="nav"><button data-t="fichar" class="on">Fichar</button><button data-t="cal">Calendario</button><button data-t="stats">Estadísticas</button><button data-t="aj">Ajustes</button></nav>
+
+<section id="t-fichar">
+ <div class="card"><h2 id="hoyTxt"></h2><div id="hoyTipo"></div>
+  <button id="punch" class="big pri"></button><div id="activo" class="mu"></div></div>
+ <form class="card" id="manual"><h2>Añadir horas a mano</h2>
+  <label>Día<input type="date" id="fecha" required></label><div id="fechaTipo"></div>
+  <label>Forma de introducirlas<select id="modo"><option value="rango">Entrada y salida</option><option value="total">Total de horas</option></select></label>
+  <div id="mRango" class="row"><label>Entrada<input type="time" id="ini"></label><label>Salida<input type="time" id="fin"></label><label>Pausa (min)<input type="number" id="pausa" min="0" value="0" inputmode="numeric"></label></div>
+  <div id="mTotal" hidden class="row"><label>Horas<input type="number" id="hh" min="0" max="24" inputmode="numeric"></label><label>Minutos<input type="number" id="mm" min="0" max="59" inputmode="numeric"></label></div>
+  <button class="big pri">Guardar</button></form>
+ <div class="card"><h2>Registros del día elegido</h2><div id="lista"></div></div>
+</section>
+
+<section id="t-cal" hidden>
+ <div class="card"><div class="row" style="align-items:center"><button id="prev" style="flex:none" aria-label="Mes anterior">‹</button><h2 id="mesTit" style="text-align:center;margin:0"></h2><button id="next" style="flex:none" aria-label="Mes siguiente">›</button></div>
+  <p class="mu" id="aviso"></p><div class="cal" id="grid"></div></div>
+ <div class="card"><h2 id="selTit"></h2><div id="selInfo"></div>
+  <div class="row" style="margin-top:8px"><button id="irFichar" class="pri">Fichar este día</button><button id="forzar"></button></div></div>
+ <div class="card"><h2>Festivos del mes (sin domingos)</h2><div id="festMes"></div></div>
+</section>
+
+<section id="t-stats" hidden>
+ <div class="card"><label>Año<select id="anio"></select></label>
+  <table id="tabla"></table></div>
+ <div class="card"><h2>Exportar PDF</h2><label>Periodo<select id="periodo"></select></label><button id="pdf" class="big pri">Exportar a PDF</button></div>
+</section>
+
+<section id="t-aj" hidden>
+ <div class="card"><h2>Municipio (fiestas locales 2027)</h2><label>Municipio<select id="muni"></select></label>
+  <div id="custom" class="row"><label>Local 1<input type="date" id="c1" min="2027-01-01"></label><label>Local 2<input type="date" id="c2" min="2027-01-01"></label></div>
+  <p class="mu" id="locTxt"></p>
+  <label><input type="checkbox" id="sab" style="display:inline;width:auto"> Contar los sábados como festivos</label></div>
+ <div class="card"><h2>Copia de seguridad</h2><p class="mu">Los datos se guardan solo en este navegador. Si borras sus datos o cambias de móvil se pierden: guarda una copia de vez en cuando.</p>
+  <div class="row"><button id="bk">Guardar copia</button></div><label>Restaurar copia (sustituye los datos actuales)<input type="file" id="rest" accept=".json,application/json"></label></div>
+</section>
+<div id="msg" role="status" hidden></div>
+</main>
+<script>
+"use strict";
+const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+// Fiestas locales 2027 (MM-DD)
+const MUNI={'Alicante':['04-08','06-24'],'Alcoy':['04-24','04-26'],'Agost':['03-03','07-05'],'Almoradí':['07-30','11-30'],'Benidorm':['11-15','11-16'],'Calp':['08-05','10-22'],'Crevillent':['03-25','10-04'],'Dénia':['07-07','08-16'],'Elche':['04-05','12-29'],'Elda':['09-08','09-09'],'Guardamar del Segura':['07-23','10-07'],'Ibi':['09-10','09-13'],'Mutxamel':['03-01','09-09'],'Novelda':['04-05','07-22'],'Orihuela':['07-17','09-08'],'Petrer':['05-17','10-07'],'Pilar de la Horadada':['07-30','10-13'],'Rojales':['06-29','10-07'],'San Vicente del Raspeig':['04-05','04-06'],'Sant Joan d\'Alacant':['06-24','09-14'],'Santa Pola':['07-16','09-08'],'Torrevieja':['04-05','07-16'],'Villajoyosa':['07-29','09-29'],'Villena':['04-05','09-10'],'Xàbia / Jávea':['06-24','09-08']};
+const KEY='fichaje-v1';
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10),12);
+const bonita=s=>{const d=parse(s);return DIAS[d.getDay()]+' '+d.getDate()+' de '+MESES[d.getMonth()].toLowerCase()+' de '+d.getFullYear()};
+const corta=s=>s.slice(8)+'/'+s.slice(5,7)+'/'+s.slice(0,4);
+const fmt=m=>Math.floor(m/60)+' h '+pad(m%60);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const DEF={muni:'Alicante',c1:'',c2:'',sab:false,over:{},entries:[],active:null};
+let S={...DEF},guardaOk=true;
+try{const r=localStorage.getItem(KEY);if(r)S={...DEF,...JSON.parse(r)}}catch(e){guardaOk=false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){msg('No se ha podido guardar en este navegador. Haz una copia en Ajustes.')}}
+let msgT;
+function msg(t){$('msg').textContent=t;$('msg').hidden=false;clearTimeout(msgT);msgT=setTimeout(()=>$('msg').hidden=true,4000)}
+
+function pascua(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;return new Date(y,Math.floor(n/31)-1,n%31+1,12)}
+const cache={};
+function oficiales(y){
+ if(cache[y])return cache[y];
+ const F={'01-01':'Año Nuevo','01-06':'Epifanía del Señor','03-19':'San José','05-01':'Fiesta del Trabajo','10-09':'Día de la Comunitat Valenciana','10-12':'Fiesta Nacional de España','11-01':'Todos los Santos','12-06':'Día de la Constitución','12-08':'Inmaculada Concepción','12-25':'Navidad'};
+ if(y!==2027)F['08-15']='Asunción de la Virgen';
+ const p=pascua(y),rel=n=>{const d=new Date(p);d.setDate(d.getDate()+n);return iso(d).slice(5)};
+ F[rel(-2)]='Viernes Santo';F[rel(1)]='Lunes de Pascua';
+ return cache[y]=F;
+}
+function locales(y){
+ if(S.muni==='Otro')return [S.c1,S.c2].filter(d=>d&&+d.slice(0,4)===y).map(d=>d.slice(5));
+ return y===2027?MUNI[S.muni]||[]:[];
+}
+// Devuelve {fest, nombre}
+function info(s){
+ const y=+s.slice(0,4),md=s.slice(5),dow=parse(s).getDay(),n=[];
+ if(oficiales(y)[md])n.push(oficiales(y)[md]);
+ if(locales(y).includes(md))n.push('Fiesta local ('+(S.muni==='Otro'?'mi municipio':S.muni)+')');
+ if(dow===0)n.push('Domingo');
+ if(dow===6&&S.sab)n.push('Sábado');
+ let fest=n.length>0;
+ if(S.over[s]==='f'){fest=true;n.push('Marcado como festivo por ti')}
+ if(S.over[s]==='n'){fest=false;n.push('Marcado como laborable por ti')}
+ return {fest,nombre:n.join(' · ')||'Laborable'};
+}
+const tag=s=>{const i=info(s);return '<span class="tag'+(i.fest?' red':'')+'">'+(i.fest?'Horas FESTIVAS':'Horas normales')+' · '+esc(i.nombre)+'</span>'};
+
+// Parte un turno en la medianoche para que cada tramo cuente según su día
+function tramos(a,b,pausa){
+ const out=[];let t=new Date(a);
+ while(t<b){const med=new Date(t.getFullYear(),t.getMonth(),t.getDate()+1);const f=med<b?med:b;
+  out.push({date:iso(t),start:pad(t.getHours())+':'+pad(t.getMinutes()),end:pad(f.getHours())+':'+pad(f.getMinutes()),min:Math.round((f-t)/60000)});t=f}
+ for(const x of out){const q=Math.min(x.min,pausa);x.min-=q;pausa-=q;x.pausa=q}
+ return out.filter(x=>x.min>0);
+}
+function añadir(list){for(const x of list)S.entries.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),...x});save()}
+
+const hoy=()=>iso(new Date());
+let sel=hoy(),vista=new Date(sel<'2027-01-01'?'2027-01-01T12:00':sel+'T12:00'),anio=Math.max(2027,new Date().getFullYear()),borrar=null;
+
+function renderFichar(){
+ const h=hoy();$('hoyTxt').textContent=bonita(h);$('hoyTipo').innerHTML=tag(h);
+ $('punch').textContent=S.active?'Fichar SALIDA':'Fichar ENTRADA';
+ if(S.active){const d=new Date(S.active),m=Math.max(0,Math.floor((Date.now()-d)/60000));$('activo').textContent='Entrada: '+corta(iso(d))+' a las '+pad(d.getHours())+':'+pad(d.getMinutes())+' · llevas '+fmt(m)}else $('activo').textContent='';
+ const f=$('fecha').value;$('fechaTipo').innerHTML=f?tag(f):'';
+ const l=S.entries.filter(e=>e.date===f);
+ $('lista').innerHTML=l.length?l.map(e=>'<div class="entry"><span>'+(e.start?e.start+'–'+e.end+(e.pausa?' (pausa '+e.pausa+' min)':'')+' · ':'')+'<b>'+fmt(e.min)+'</b></span><button type="button" data-del="'+esc(e.id)+'">'+(borrar===e.id?'¿Seguro?':'Borrar')+'</button></div>').join(''):'<p class="mu">Sin horas este día.</p>';
+}
+function porDia(){const m={};for(const e of S.entries)m[e.date]=(m[e.date]||0)+e.min;return m}
+function renderCal(){
+ const y=vista.getFullYear(),m=vista.getMonth(),h=porDia();
+ $('mesTit').textContent=MESES[m]+' '+y;
+ $('aviso').textContent=y===2027?'Calendario oficial 2027 · '+(S.muni==='Otro'?'locales introducidas por ti':S.muni):'Año '+y+': festivos previstos, sin confirmar con el calendario oficial. Las fiestas locales no están incluidas.';
+ let html=['L','M','X','J','V','S','D'].map((d,i)=>'<b class="'+(i===6?'red':'mu')+'">'+d+'</b>').join('')+'<span></span>'.repeat((new Date(y,m,1).getDay()+6)%7);
+ const fest=[];
+ for(let d=1;d<=new Date(y,m+1,0).getDate();d++){const s=y+'-'+pad(m+1)+'-'+pad(d),i=info(s);
+  html+='<button data-d="'+s+'" title="'+esc(i.nombre)+'" class="'+(i.fest?'f ':'')+(s===sel?'sel ':'')+(s===hoy()?'hoy':'')+'">'+d+'<small>'+(h[s]?Math.round(h[s]/6)/10+'h':'&nbsp;')+'</small></button>';
+  if(i.fest&&i.nombre!=='Domingo'&&i.nombre!=='Sábado')fest.push('<div class="entry"><span class="red">'+d+' · '+esc(i.nombre)+'</span></div>')}
+ $('grid').innerHTML=html;$('festMes').innerHTML=fest.join('')||'<p class="mu">Ninguno.</p>';
+ $('selTit').textContent=bonita(sel);$('selInfo').innerHTML=tag(sel)+(h[sel]?'<p>Trabajadas: <b>'+fmt(h[sel])+'</b></p>':'');
+ $('forzar').textContent=S.over[sel]?'Quitar mi cambio':info(sel).fest?'Marcar laborable':'Marcar festivo';
+}
+function totales(y){const t=Array.from({length:12},()=>({n:0,f:0}));for(const e of S.entries)if(+e.date.slice(0,4)===y)t[+e.date.slice(5,7)-1][info(e.date).fest?'f':'n']+=e.min;return t}
+const suma=t=>t.reduce((a,x)=>({n:a.n+x.n,f:a.f+x.f}),{n:0,f:0});
+function renderStats(){
+ const ys=[...new Set([2027,new Date().getFullYear(),anio,...S.entries.map(e=>+e.date.slice(0,4))])].sort();
+ $('anio').innerHTML=ys.map(y=>'<option'+(y===anio?' selected':'')+'>'+y+'</option>').join('');
+ const t=totales(anio),s=suma(t),fila=(a,x)=>'<tr><td>'+a+'</td><td>'+fmt(x.n)+'</td><td class="red">'+fmt(x.f)+'</td><td>'+fmt(x.n+x.f)+'</td></tr>';
+ $('tabla').innerHTML='<tr><th>Mes</th><th>Normales</th><th class="red">Festivas</th><th>Total</th></tr>'+t.map((x,i)=>fila(MESES[i],x)).join('')+fila('<b>Año</b>',s);
+ const p=$('periodo').value;
+ $('periodo').innerHTML='<option value="">Año completo</option>'+MESES.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('');$('periodo').value=p;
+}
+function renderAj(){
+ $('muni').innerHTML=[...Object.keys(MUNI).sort((a,b)=>a.localeCompare(b,'es')),'Otro'].map(m=>'<option value="'+esc(m)+'"'+(m===S.muni?' selected':'')+'>'+esc(m==='Otro'?'Otro municipio (a mano)':m)+'</option>').join('');
+ $('custom').hidden=S.muni!=='Otro';$('c1').value=S.c1;$('c2').value=S.c2;$('sab').checked=S.sab;
+ $('locTxt').textContent=S.muni==='Otro'?'Consulta las dos fechas en tu ayuntamiento o en el boletín oficial.':'Locales 2027: '+MUNI[S.muni].map(d=>d.slice(3)+'/'+d.slice(0,2)).join(' y ');
+}
+function render(){renderFichar();renderCal();renderStats();renderAj()}
+
+// PDF propio (A4, Helvetica), sin librerías externas
+function hacerPDF(lineas){
+ const paginas=[];for(let i=0;i<lineas.length;i+=48)paginas.push(lineas.slice(i,i+48));
+ const txt=s=>String(s).replace(/[–—]/g,'-').replace(/[^\x20-\x7e\xa0-\xff]/g,'?').replace(/[\\()]/g,'\\$&');
+ const obj=['<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+ const kids=[];
+ paginas.forEach((p,n)=>{let c='';let y=800;
+  for(const l of p){const xs=[50,230,340,450];l.c.forEach((v,i)=>{c+='BT /F'+(l.b?2:1)+' '+(l.s||10)+' Tf '+(l.red?'0.75 0 0':'0 0 0')+' rg '+xs[i]+' '+y+' Td ('+txt(v)+') Tj ET\n'});y-=(l.s||10)+5}
+  c+='BT /F1 8 Tf 0.4 g 500 30 Td ('+(n+1)+' / '+paginas.length+') Tj ET';
+  const id=obj.length+1;kids.push(id+' 0 R');
+  obj.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+c.length+' >>\nstream\n'+c+'\nendstream')});
+ obj[1]='<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+kids.length+' >>';
+ let out='%PDF-1.4\n';const off=[];
+ obj.forEach((o,i)=>{off.push(out.length);out+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});
+ const x=out.length;out+='xref\n0 '+(obj.length+1)+'\n0000000000 65535 f \n'+off.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+(obj.length+1)+' /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF';
+ return Uint8Array.from(out,ch=>ch.charCodeAt(0));
+}
+function lineasPDF(y,mes){
+ const t=totales(y),s=mes===null?suma(t):t[mes];
+ const L=[{c:['Registro de horas - '+(mes===null?'año ':MESES[mes]+' ')+y],b:1,s:16},{c:['Municipio: '+(S.muni==='Otro'?'otro':S.muni)+' · Generado el '+corta(hoy())]},{c:[' ']},{c:['Mes','Normales','Festivas','Total'],b:1}];
+ t.forEach((x,i)=>{if(mes===null||mes===i)L.push({c:[MESES[i],fmt(x.n),fmt(x.f),fmt(x.n+x.f)]})});
+ if(mes===null)L.push({c:['TOTAL',fmt(s.n),fmt(s.f),fmt(s.n+s.f)],b:1});
+ L.push({c:[' ']},{c:['Fecha','Horario','Duración','Tipo'],b:1});
+ S.entries.filter(e=>+e.date.slice(0,4)===y&&(mes===null||+e.date.slice(5,7)-1===mes)).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)).forEach(e=>{const f=info(e.date).fest;L.push({c:[corta(e.date),e.start?e.start+' - '+e.end:'-',fmt(e.min),f?'Festiva':'Normal'],red:f})});
+ return L;
+}
+let downloads=null;
+const listo=window.claude?.use?window.claude.use('downloads').then(d=>downloads=d).catch(()=>{}):Promise.resolve();
+async function descargar(filename,blob){
+ try{
+  if(window.claude?.use){await listo;if(!downloads)return msg('La descarga no está disponible en esta vista.');await downloads.save({filename,data:blob})}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+ }catch(e){msg('No se ha guardado el archivo (descarga cancelada o bloqueada).')}
+}
+
+$('nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;ir(t)};
+function ir(t){for(const b of $('nav').children){b.classList.toggle('on',b.dataset.t===t);$('t-'+b.dataset.t).hidden=b.dataset.t!==t}render()}
+$('punch').onclick=()=>{
+ if(!S.active){S.active=Date.now();save();msg('Entrada fichada')}
+ else{const a=new Date(S.active);a.setSeconds(0,0);const b=new Date();b.setSeconds(0,0);
+  if(b-a>864e5){msg('El fichaje lleva más de 24 h abierto: se ha descartado. Añade las horas a mano.')}
+  else{const l=tramos(a,b,0);añadir(l);msg(l.length?'Salida fichada: '+fmt(l.reduce((s,x)=>s+x.min,0)):'Menos de 1 minuto: no se ha guardado')}
+  S.active=null;save();$('fecha').value=iso(a)}
+ render();
+};
+$('fecha').onchange=()=>{sel=$('fecha').value||sel;render()};
+$('modo').onchange=()=>{$('mRango').hidden=$('modo').value!=='rango';$('mTotal').hidden=$('modo').value!=='total'};
+$('manual').onsubmit=e=>{
+ e.preventDefault();const f=$('fecha').value;if(!f)return msg('Elige un día');
+ let l;
+ if($('modo').value==='rango'){const i=$('ini').value,o=$('fin').value;if(!i||!o||i===o)return msg('Indica entrada y salida distintas');
+  const a=new Date(f+'T'+i),b=new Date(f+'T'+o);if(b<a)b.setDate(b.getDate()+1);
+  const p=+$('pausa').value||0;if(p<0||p>=(b-a)/60000)return msg('La pausa no es válida');
+  l=tramos(a,b,Math.round(p));
+  if(S.entries.some(x=>x.start&&l.some(n=>n.date===x.date&&n.start<(x.end==='00:00'?'24:00':x.end)&&x.start<(n.end==='00:00'?'24:00':n.end))))return msg('Se solapa con un registro que ya existe')}
+ else{const m=Math.round((+$('hh').value||0)*60+(+$('mm').value||0));const ya=porDia()[f]||0;if(m<=0||m+ya>1440)return msg('El total del día debe estar entre 1 min y 24 h');l=[{date:f,min:m,start:'',end:'',pausa:0}]}
+ añadir(l);msg(l.length>1?'Guardado y repartido entre los dos días':'Guardado como horas '+(info(f).fest?'festivas':'normales'));
+ $('ini').value=$('fin').value=$('hh').value=$('mm').value='';$('pausa').value=0;render();
+};
+$('lista').onclick=e=>{const id=e.target.dataset.del;if(!id)return;if(borrar!==id){borrar=id}else{S.entries=S.entries.filter(x=>x.id!==id);borrar=null;save()}render()};
+$('prev').onclick=()=>{vista=new Date(vista.getFullYear(),vista.getMonth()-1,1,12);renderCal()};
+$('next').onclick=()=>{vista=new Date(vista.getFullYear(),vista.getMonth()+1,1,12);renderCal()};
+$('grid').onclick=e=>{const b=e.target.closest('[data-d]');if(b){sel=b.dataset.d;renderCal()}};
+$('irFichar').onclick=()=>{$('fecha').value=sel;ir('fichar');$('manual').scrollIntoView()};
+$('forzar').onclick=()=>{if(S.over[sel])delete S.over[sel];else S.over[sel]=info(sel).fest?'n':'f';save();render()};
+$('anio').onchange=()=>{anio=+$('anio').value;renderStats()};
+$('pdf').onclick=()=>{const p=$('periodo').value,mes=p===''?null:+p;descargar('horas-'+anio+(mes===null?'':'-'+pad(mes+1))+'.pdf',new Blob([hacerPDF(lineasPDF(anio,mes))],{type:'application/pdf'}))};
+$('muni').onchange=()=>{S.muni=$('muni').value;save();render()};
+for(const k of ['c1','c2'])$(k).onchange=()=>{S[k]=$(k).value;save();render()};
+$('sab').onchange=()=>{S.sab=$('sab').checked;save();render()};
+$('bk').onclick=()=>descargar('fichaje-copia-'+hoy()+'.json',new Blob([JSON.stringify(S)],{type:'application/json'}));
+$('rest').onchange=async()=>{const f=$('rest').files[0];if(!f)return;
+ try{const d=JSON.parse(await f.text());
+  if(!Array.isArray(d.entries)||!d.entries.every(x=>/^\d{4}-\d\d-\d\d$/.test(x.date)&&Number.isFinite(x.min)&&/^[\w-]+$/.test(x.id)&&/^(\d\d:\d\d)?$/.test(x.start||'')&&/^(\d\d:\d\d)?$/.test(x.end||'')&&Number.isFinite(x.pausa||0)))throw 0;
+  S={...DEF,...d};if(S.muni!=='Otro'&&!MUNI[S.muni])S.muni='Alicante';save();render();msg('Copia restaurada')}
+ catch(e){msg('El archivo no es una copia válida')}$('rest').value=''};
+
+$('fecha').value=sel;
+render();
+if(!guardaOk)msg('Este navegador no permite guardar datos.');
+setInterval(()=>{if(S.active)renderFichar()},30000);
+</script>
+</body>
+</html>
